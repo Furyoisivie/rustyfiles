@@ -6,7 +6,7 @@
 
 # Ce que je fais dans ce fork
 
-**Mon apport sous Windows : trois corrections, deux pour le Dock et une pour les Paramètres, et un aperçu 3D des fichiers STL et OBJ.** Tout le reste du programme vient du projet d'origine.
+**Mon apport sous Windows : trois corrections, deux pour le Dock et une pour les Paramètres, un aperçu 3D des fichiers STL et OBJ, et des icônes de dossiers au style de rustyfiles.** Tout le reste du programme vient du projet d'origine.
 
 rustyfiles est un explorateur de fichiers écrit en Rust. Sous Windows, il peut aussi remplacer le bureau et la barre des tâches.
 C'est comme ça que je l'utilise, et j'y ai rencontré des blocages : sur un PC portable, le Dock et Win+Tab ne répondent plus pendant
@@ -20,6 +20,7 @@ une à deux minutes. Je cherche d'où ça vient, je corrige ce que je trouve en 
 | Appli lente restaurée depuis le Dock (effet de bord de la modification précédente) | Elle restait coincée dans son menu, 7 essais sur 8 | 0 essai sur 8 |
 | Réglage « gestionnaire de fichiers par défaut » | Il semblait activé même si une autre copie de rustyfiles ouvrait les dossiers | L'autre copie est affichée, avec un bouton pour prendre sa place |
 | Aperçu d'un fichier STL ou OBJ avec Espace | Le texte ou les octets du fichier | La pièce en 3D, à tourner, zoomer et déplacer, avec ses dimensions |
+| Icône des dossiers (réglage désactivé par défaut) | Le dossier jaune de Windows | Le contour orangé de rustyfiles, avec l'image d'un fichier du dossier à l'intérieur |
 
 Les modifications sont dans la branche `correctifs`, un commit par sujet. Elles partent de la version 1.3.1
 ([`3334262b`](https://github.com/gelenmedya/rustyfiles/commit/3334262b)).
@@ -27,8 +28,10 @@ Les modifications sont dans la branche `correctifs`, un commit par sujet. Elles 
 ## Où j'en suis
 
 - **Rien ne prouve encore que le blocage du portable est réglé.** Le test sur cette machine reste à faire.
-- J'utilise les trois corrections sur mon PC fixe sous Windows 11, avec une version un peu plus ancienne (1.3.1-beta.1). Le blocage ne
-  s'y est jamais produit, et leurs essais dans le tableau viennent de là.
+- J'utilise les trois corrections sur mon PC fixe sous Windows 11. Le blocage ne s'y est jamais produit, et leurs essais dans le
+  tableau viennent de là (faits avec une version un peu plus ancienne, la 1.3.1-beta.1).
+- Les icônes de dossiers y sont installées depuis le 19 décembre 2026. Leur réglage se trouve dans Paramètres › Fichiers › Affichage,
+  avec un texte en anglais pour l'instant. Pas d'essai sous Windows 10.
 - L'aperçu 3D a été essayé dans une copie à part sous Windows 11, pas encore au quotidien. Il ne lit pas les fichiers STEP.
 - Si les corrections tiennent, je les proposerai au projet d'origine.
 
@@ -45,7 +48,7 @@ Une partie du code a été écrite avec l'aide d'IA (ChatGPT, puis Claude).
 
 **In English:** this is an unofficial fork of [rustyfiles](https://github.com/gelenmedya/rustyfiles) by Özer Güzel. I use it to look
 into freezes of the Dock when rustyfiles replaces the Windows shell, and to publish the fixes I find on the way, along with a 3D
-preview of STL and OBJ files. It is not endorsed by the author, and there is nothing to download here.
+preview of STL and OBJ files and folder icons in rustyfiles' own style. It is not endorsed by the author, and there is nothing to download here.
 
 ---
 
