@@ -1,3 +1,50 @@
+> [!IMPORTANT]
+> **Fork non officiel.** Ce dépôt est une copie modifiée de [rustyfiles](https://github.com/gelenmedya/rustyfiles), créé par
+> Özer Güzel ([gelenmedya](https://github.com/gelenmedya)). Je ne suis pas l'auteur du projet, et il n'a ni relu ni validé ces
+> modifications. Il n'y a rien à télécharger ici : pour utiliser rustyfiles, passe par le
+> [projet officiel](https://github.com/gelenmedya/rustyfiles).
+
+# Ce que je fais dans ce fork
+
+rustyfiles est un explorateur de fichiers écrit en Rust. Sous Windows, il peut aussi remplacer le bureau et la barre des tâches.
+C'est comme ça que je l'utilise, et j'y ai rencontré des blocages : sur un PC portable, le Dock et Win+Tab ne répondent plus pendant
+une à deux minutes. Je cherche d'où ça vient, je corrige ce que je trouve en chemin, et je publie le résultat ici.
+
+## Ce que j'ai modifié
+
+| Modification | Avant | Maintenant |
+|---|---|---|
+| Passage d'une fenêtre au premier plan | Le Dock attendait le programme aussi longtemps qu'il ne répondait pas | Il n'attend plus qu'environ 0,4 s |
+| Appli lente restaurée depuis le Dock (effet de bord de la modification précédente) | Elle restait coincée dans son menu, 7 essais sur 8 | 0 essai sur 8 |
+| Réglage « gestionnaire de fichiers par défaut » | Il semblait activé même si une autre copie de rustyfiles ouvrait les dossiers | L'autre copie est affichée, avec un bouton pour prendre sa place |
+
+Les modifications sont dans la branche `correctifs`, un commit par sujet. Elles partent de la version 1.3.1
+([`3334262b`](https://github.com/gelenmedya/rustyfiles/commit/3334262b)).
+
+## Où j'en suis
+
+- J'utilise ces corrections sur mon PC fixe sous Windows 11, avec une version un peu plus ancienne (1.3.1-beta.1). Le blocage ne s'y est
+  jamais produit, et les essais du tableau viennent de là.
+- **Rien ne prouve encore que le blocage du portable est réglé.** Le test sur cette machine reste à faire.
+- Si les corrections tiennent, je les proposerai au projet d'origine.
+
+Une partie du code a été écrite avec l'aide d'IA (ChatGPT, puis Claude).
+
+## Licence et crédits
+
+- rustyfiles est sous licence MIT, © 2026 Özer Güzel. Le fichier [LICENSE](LICENSE) est conservé tel quel.
+- Mes modifications sont publiées sous la même licence.
+- Les composants tiers gardent leur propre licence, dont GPUI, de Zed (Apache-2.0).
+- Le nom, le logo et le site rustyfiles restent ceux du projet d'origine.
+
+**In English:** this is an unofficial fork of [rustyfiles](https://github.com/gelenmedya/rustyfiles) by Özer Güzel. I use it to look
+into freezes of the Dock when rustyfiles replaces the Windows shell, and to publish the fixes I find on the way. It is not endorsed by
+the author, and there is nothing to download here.
+
+---
+
+*La suite est le README du projet d'origine, inchangé : « je » et « nous » y désignent son auteur.*
+
 <p align="center">
   <b>English</b> ·
   <a href="README.zh-CN.md">简体中文</a> ·
