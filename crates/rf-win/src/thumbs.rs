@@ -389,7 +389,7 @@ fn is_folder_preview(b: &Bgra) -> bool {
 }
 
 /// The picture types every PC can show, which our own decoders read without Windows' codecs. Pure.
-fn is_common_picture(path: &Path) -> bool {
+pub(crate) fn is_common_picture(path: &Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
         ["jpg", "jpeg", "jfif", "png", "bmp", "gif", "webp", "tif", "tiff"].iter().any(|x| e.eq_ignore_ascii_case(x))
     })
@@ -433,7 +433,7 @@ fn kept_px(size: u32, fit: Option<u32>) -> u32 {
 ///
 /// The mean is taken with the colours weighted by their alpha: a transparent pixel's colour is black, and it would darken the
 /// picture's edge otherwise.
-fn fit_to(b: Bgra, size: u32) -> Bgra {
+pub(crate) fn fit_to(b: Bgra, size: u32) -> Bgra {
     let longest = b.width.max(b.height);
     if size == 0 || longest <= size || b.data.len() != (b.width as usize) * (b.height as usize) * 4 {
         return b;
@@ -607,13 +607,15 @@ pub struct Request {
     pub fit: Option<u32>,
     /// A per-file icon (a shortcut's, a program's, a `.url`'s) that may be kept in our thumbnail files (`make_or_read`).
     pub keep_icon: bool,
+    /// A folder in rustyfiles' own drawing (`folder_outline`), not Windows' picture of it.
+    pub own_folder: bool,
     /// When it was handed to the pool (for `Response::waited`).
     queued: std::time::Instant,
 }
 
 impl Request {
     pub fn new(key: u64, path: PathBuf, size: u32, kind: Kind) -> Self {
-        Self { key, path, size, kind, urgent: false, fit: None, keep_icon: false, queued: std::time::Instant::now() }
+        Self { key, path, size, kind, urgent: false, fit: None, keep_icon: false, own_folder: false, queued: std::time::Instant::now() }
     }
 }
 
@@ -667,7 +669,8 @@ fn urgent_image(path: &Path, size: u32, kind: Kind) -> Option<Bgra> {
 /// change while the shortcut file does not (its program was updated), so an icon served from the file is made again once the
 /// workers have nothing else to do (`REFRESH`), and the file then holds the new one: a changed icon is late by one start at most.
 fn make_or_read(req: &Request) -> Option<Arc<Bgra>> {
-    let make = || get_image(&req.path, req.size, req.kind).ok().map(|b| Arc::new(fit_to(b, kept_px(req.size, req.fit))));
+    let image = || if req.own_folder { crate::folder_outline::picture(&req.path, req.size) } else { get_image(&req.path, req.size, req.kind) };
+    let make = || image().ok().map(|b| Arc::new(fit_to(b, kept_px(req.size, req.fit))));
     let kind = match req.kind {
         Kind::Thumbnail => 1,
         Kind::ThumbnailOnly => 2,
@@ -679,7 +682,7 @@ fn make_or_read(req: &Request) -> Option<Arc<Bgra>> {
     // visit, 43 ms a tile against 1.7 ms read back (issue 1342)
     // (5 since 2026-12-18, it was 3: the folder pictures kept before `is_folder_preview` include small icons in empty pictures,
     // which would be read back for as long as the folder does not change; under a new number they are made again)
-    let kind = if req.path.is_dir() { 5 } else { kind };
+    let kind = if req.own_folder { 6 } else if req.path.is_dir() { 5 } else { kind };
     let Some((store, key)) = crate::thumb_disk::key_for(&req.path, req.size, req.fit.unwrap_or(0), kind) else { return make() };
     if let Some(b) = crate::thumb_disk::get_safe(&store, &key) {
         if kind == 4 {
@@ -760,7 +763,7 @@ impl Lane {
                             let req = q.lock().pop();
                             let Some(req) = req else { break };
                             let started = std::time::Instant::now();
-                            let image = urgent_image(&req.path, req.size, req.kind).map(Arc::new);
+                            let image = if req.own_folder { crate::folder_outline::picture(&req.path, req.size).ok() } else { urgent_image(&req.path, req.size, req.kind) }.map(Arc::new);
                             on_done(Response { key: req.key, image, dropped: false, waited: started - req.queued, took: started.elapsed(), urgent: true });
                         }
                     }

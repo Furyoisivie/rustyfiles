@@ -84,6 +84,7 @@ pub mod portable;
 pub mod neighbours;
 pub mod openrules;
 pub mod openwith;
+pub mod folder_outline;
 pub mod ownfolder;
 pub mod picker_uia;
 pub mod taskbar_autohide;

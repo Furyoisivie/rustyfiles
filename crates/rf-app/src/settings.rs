@@ -1520,6 +1520,8 @@ pub struct Settings {
     /// With thumbnails on, the List layout shows them too; off, its small rows keep the file type's icon while Tiles and Cards
     /// still show pictures (where an icon says more than a 16 px picture).
     pub list_thumbnails: bool,
+    /// Folders are drawn as the interface's own outline with the picture of something in them, instead of Windows' yellow folder (off).
+    pub own_folders: bool,
     /// Until an item's own picture comes, Windows' icon for its type (a folder's, a file type's, a custom one) instead of ours;
     /// while Windows' icon is on its way, nothing (issue 695).
     pub windows_placeholder_icons: PlaceholderIconsPref,
@@ -2424,6 +2426,7 @@ impl Default for Settings {
             show_dot_files: true,
             show_thumbnails: true,
             list_thumbnails: true,
+            own_folders: false,
             windows_placeholder_icons: PlaceholderIconsPref::Off,
             windows_preview_icons: None,
             bookmarks_bar: false,

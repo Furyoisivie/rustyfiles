@@ -222,7 +222,7 @@ pub fn svg_thumbnail(path: &Path, size: u32) -> Option<Bgra> {
     decoded.frames.into_iter().next().map(|(frame, _)| frame)
 }
 
-fn svg(bytes: &[u8], max_side: u32) -> anyhow::Result<Decoded> {
+pub(crate) fn svg(bytes: &[u8], max_side: u32) -> anyhow::Result<Decoded> {
     svg_sized(bytes, max_side, false)
 }
 

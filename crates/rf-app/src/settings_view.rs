@@ -4764,6 +4764,13 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     if s.show_thumbnails {
         v.push(card(p, L::List, t!("Liste düzeninde de küçük resim göster"), None, sw("thumbs-list", p, s.list_thumbnails, |s, v| s.list_thumbnails = v)));
     }
+    v.push(card(
+        p,
+        L::Folder,
+        t!("Klasörleri rustyfiles'ın simgesiyle göster"),
+        Some(t!("Windows'un sarı klasörü yerine, içindeki bir dosyanın resmiyle birlikte çizgili bir klasör. Simgesini sizin seçtiğiniz klasörler kendi simgesini korur.")),
+        sw("own-folders", p, s.own_folders, |s, v| s.own_folders = v),
+    ));
     let placeholder_choices = || {
         vec![
             (PlaceholderIconsPref::Off, t!("Kapalı").into()),

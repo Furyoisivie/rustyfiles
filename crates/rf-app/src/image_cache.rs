@@ -521,7 +521,39 @@ impl ImageCache {
             PackPicture::Pending => return None,
             PackPicture::Native => {}
         }
+        if let Some(folder) = self.own_folder(dir, e, size, false, false, cx) {
+            return folder;
+        }
         self.native_icon(dir, e, size, cx)
+    }
+
+    /// Settings › "Folders in rustyfiles' own style": the outline the interface draws, with the picture of something in the folder
+    /// when `inside` (`rf_win::folder_outline`); the empty outline until that has come. `None`: Windows' picture is the one to show,
+    /// because the setting is off or the user gave the folder an icon.
+    fn own_folder(&mut self, dir: &Path, e: &Entry, size: u32, inside: bool, urgent: bool, cx: &mut Context<Self>) -> Option<Option<Arc<RenderImage>>> {
+        if !e.is_dir() || !cx.global::<crate::settings::Settings>().own_folders {
+            return None;
+        }
+        let path = dir.join(&*e.name);
+        if self.folder_check_async(path.clone(), e.modified_ms, e.attrs, cx) {
+            return None;
+        }
+        let request = |key, path, kind, urgent| {
+            let mut req = Request::new(key, path, size, kind);
+            (req.own_folder, req.urgent) = (true, urgent);
+            req
+        };
+        let full = inside.then(|| {
+            let key = file_picture_key(urgent, dir, &e.name, &e.modified_ms, ("own", size));
+            let r = self.lookup(key, || request(key, path, Kind::Thumbnail, urgent), true);
+            self.evict_over_budget();
+            self.release_evicted(cx);
+            r
+        });
+        Some(full.flatten().or_else(|| {
+            let key = key_of(&[&"ownDir", &size]);
+            self.lookup(key, || request(key, rf_win::thumbs::stand_in(true, ""), Kind::Icon, false), false)
+        }))
     }
 
     /// Shell (or theme-folder) icon, without any freedesktop-pack work.
@@ -965,11 +997,11 @@ impl ImageCache {
         let sftp = rf_win::sftp::is_sftp(dir);
         // In native mode (or when the pack has no folder icon), a plain folder at >= 64px shows Explorer's folder preview.
         let own = shell_own_picture(e) && !sftp;
-        let folder_preview = e.is_dir()
-            && size >= FOLDER_PREVIEW_MIN
-            && !own
-            && !rf_win::ftp::is_remote(dir)
-            && !crate::nav_touch::may_hold_archive(dir);
+        let can_look_inside = e.is_dir() && size >= FOLDER_PREVIEW_MIN && !rf_win::ftp::is_remote(dir) && !crate::nav_touch::may_hold_archive(dir);
+        if let Some(folder) = self.own_folder(dir, e, fit.unwrap_or(size), can_look_inside && !sftp, urgent, cx) {
+            return folder;
+        }
+        let folder_preview = can_look_inside && !own;
         let wants_thumb = (sure_thumb && !sftp) || folder_preview;
         let per_file = wants_thumb || own;
         let key = if per_file && e.is_dir() && !wants_thumb {

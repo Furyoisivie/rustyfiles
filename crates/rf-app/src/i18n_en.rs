@@ -1146,6 +1146,8 @@ pub const EN: &[(&str, &str)] = &[
     ("Düz", "Solid"),
     ("Son kullanılanlarda rustyfiles menüsü", "rustyfiles' menu on Recent items"),
     ("Giriş sayfasındaki son kullanılan öğelere sağ tıklayınca Windows'un menüsü yerine rustyfiles'ın menüsü açılır", "A right click on Home's recent items opens rustyfiles' menu instead of Windows' own"),
+    ("Klasörleri rustyfiles'ın simgesiyle göster", "Folders in rustyfiles' own style"),
+    ("Windows'un sarı klasörü yerine, içindeki bir dosyanın resmiyle birlikte çizgili bir klasör. Simgesini sizin seçtiğiniz klasörler kendi simgesini korur.", "An outlined folder with the picture of a file in it, instead of Windows' yellow one. Folders you gave an icon keep it."),
     ("Yüklenirken Windows simgeleri", "Windows' icons while pictures load"),
     ("Bir öğenin kendi resmi gelene kadar ve önizleme bölmesinde, rustyfiles'ın simgeleri yerine Windows'un o türün simgesi gösterilir (klasörün, dosya türünün, kişiselleştirilmiş simgenin)", "Until an item's own picture comes, and in the preview pane, Windows' icon for its type (the folder's, the file type's, a custom one) instead of rustyfiles' own"),
     ("ClearType yazı", "ClearType text"),
