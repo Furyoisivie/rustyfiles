@@ -192,6 +192,10 @@ mod tests {
         assert_eq!(pick(&probe("afis.cdr", b"PK\x03\x04\x14\0\0\x08")).name(), "image");
         assert_eq!(pick(&probe("logo.ai", b"%PDF-1.6\n%")).name(), "pdf");
         assert_eq!(pick(&probe("logo.eps", b"\xC5\xD0\xD3\xC6\x20\0\0\0")).name(), "image");
+        // a 3D part, in text or in binary; a compiler's object file has the same extension and is none
+        assert_eq!(pick(&probe("piece.obj", b"# CAD\nv 0 0 0\n")).name(), "model");
+        assert_eq!(pick(&probe("piece.stl", &[0; 84])).name(), "model");
+        assert_eq!(pick(&probe("main.obj", b"\x64\x86\x03\0\0\0\0\0")).name(), "hex");
         // a macOS "._" sidecar named like a design is not one
         assert_eq!(pick(&probe("._afis.cdr", b"\0\x05\x16\x07\0\x02\0\0")).name(), "hex");
     }
