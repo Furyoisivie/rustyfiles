@@ -313,14 +313,14 @@ pub fn reveal_workspace(hwnd: isize) {
 /// in front, see AllowSetForegroundWindow).
 ///
 /// When that permission didn't come (Chrome asks from a background helper process, which
-/// can't grant it), the window would open behind the app: then our thread shares the input
-/// state of the window in front for a moment, which lets the switch through.
+/// can't grant it), the window would open behind the app. Keep the two input queues separate:
+/// otherwise a program that stops answering can block the dock and Win+Tab together.
 pub fn bring_to_front(hwnd: isize) {
     bring_to_front_inner(hwnd, true);
 }
 
 /// [`bring_to_front`] without the last resort of tapping the Alt key: that tap goes to whatever window is in front and can light up
-/// its menu bar. For a panel the user opened by clicking in our own window the first two ways are enough, and when Windows still
+/// its menu bar. For a panel the user opened by clicking in our own window the normal foreground call usually works. When Windows
 /// refuses the panel is left on top without the keyboard and closes itself like any panel that never got the foreground.
 pub fn bring_to_front_quietly(hwnd: isize) {
     bring_to_front_inner(hwnd, false);
@@ -328,22 +328,28 @@ pub fn bring_to_front_quietly(hwnd: isize) {
 
 fn bring_to_front_inner(hwnd: isize, alt_tap: bool) {
     use windows::Win32::Foundation::HWND;
-    use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
-    use windows::Win32::UI::WindowsAndMessaging::{BringWindowToTop, GetForegroundWindow, GetWindowThreadProcessId, SW_SHOW, SetForegroundWindow, ShowWindow};
+    use windows::Win32::System::Threading::GetCurrentThreadId;
+    use windows::Win32::UI::WindowsAndMessaging::{BringWindowToTop, GetForegroundWindow, GetWindowThreadProcessId, IsWindowVisible, SW_SHOW, SetForegroundWindow, ShowWindow, ShowWindowAsync};
     unsafe {
         let h = HWND(hwnd as *mut _);
-        let _ = ShowWindow(h, SW_SHOW);
+        let owner = GetWindowThreadProcessId(h, None);
+        if owner == 0 {
+            return;
+        }
+        let local = owner == GetCurrentThreadId();
+        if local {
+            let _ = ShowWindow(h, SW_SHOW);
+        } else if !IsWindowVisible(h).as_bool() {
+            // A synchronous show waits for the other window's message loop. Don't queue another
+            // show for a visible window either: it could take focus back after the next click.
+            let _ = ShowWindowAsync(h, SW_SHOW);
+        }
         if SetForegroundWindow(h).as_bool() && GetForegroundWindow() == h {
             return;
         }
-        let front = GetForegroundWindow();
-        let theirs = GetWindowThreadProcessId(front, None);
-        let mine = GetCurrentThreadId();
-        let attached = theirs != 0 && theirs != mine && AttachThreadInput(mine, theirs, true).as_bool();
-        let _ = BringWindowToTop(h);
-        let _ = SetForegroundWindow(h);
-        if attached {
-            let _ = AttachThreadInput(mine, theirs, false);
+        if local {
+            let _ = BringWindowToTop(h);
+            let _ = SetForegroundWindow(h);
         }
         if alt_tap && GetForegroundWindow() != h {
             // Windows lifts the foreground lock while Alt is down (how Alt+Tab works): a tap of
@@ -353,9 +359,18 @@ fn bring_to_front_inner(hwnd: isize, alt_tap: bool) {
             let inputs = [key(KEYBD_EVENT_FLAGS(0)), key(KEYEVENTF_KEYUP)];
             SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
             let _ = SetForegroundWindow(h);
-            let _ = BringWindowToTop(h);
+            if local {
+                let _ = BringWindowToTop(h);
+            }
         }
         if GetForegroundWindow() != h {
+            if !local {
+                // Leave the other window's topmost state alone. Two asynchronous changes to it
+                // could be processed separately, long after the user chose another window.
+                use windows::Win32::UI::WindowsAndMessaging::{HWND_TOP, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos};
+                let _ = SetWindowPos(h, Some(HWND_TOP), 0, 0, 0, 0, SWP_ASYNCWINDOWPOS | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
+                return;
+            }
             // no keyboard focus granted: at least on top of every other window
             use windows::Win32::UI::WindowsAndMessaging::{HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SetWindowPos};
             let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW;
@@ -365,6 +380,41 @@ fn bring_to_front_inner(hwnd: isize, alt_tap: bool) {
             if !was_topmost {
                 let _ = SetWindowPos(h, Some(HWND_NOTOPMOST), 0, 0, 0, 0, flags);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod focus_tests {
+    use std::sync::mpsc;
+    use std::time::Duration;
+    use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, HWND_MESSAGE, WINDOW_EX_STYLE, WINDOW_STYLE};
+    use windows::core::w;
+
+    #[test]
+    fn a_stalled_window_does_not_hold_the_dock() {
+        // A message-only window keeps the test off the user's desktop. Its thread deliberately
+        // pumps no messages until the caller returns. The timeout releases a regressed caller.
+        let (ready, window) = mpsc::channel();
+        let (finished, wait) = mpsc::channel();
+        let owner = std::thread::spawn(move || {
+            let h = unsafe { CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), w!(""), WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, None, None) }.unwrap();
+            ready.send(h.0 as isize).unwrap();
+            let returned = wait.recv_timeout(Duration::from_secs(3)).is_ok();
+            unsafe { DestroyWindow(h) }.unwrap();
+            returned
+        });
+        super::bring_to_front_quietly(window.recv().unwrap());
+        let _ = finished.send(());
+        assert!(owner.join().unwrap(), "the focus request waited for the other thread");
+    }
+
+    #[test]
+    fn focus_changes_keep_the_input_queues_separate() {
+        // The foreground belongs to the user, so we cannot deliberately hang it in a test.
+        for src in [include_str!("window.rs"), include_str!("switcher/activate.rs")] {
+            let code = src.split("#[cfg(test)]").next().unwrap();
+            assert!(!code.contains("AttachThreadInput"));
         }
     }
 }

@@ -17,8 +17,8 @@
 //!    "the foreground window" without anything to be seen (the shell cloaks a suspended Store app and the leftover frame of a
 //!    closed one); the call is given a moment (UNCLOAK_WAIT_MS) to uncloak it, as it does a restored suspended app, and if the
 //!    window stays cloaked it is not in front, whatever `GetForegroundWindow` says;
-//! 4. once more through the thread-input route (`AttachThreadInput` to the window in front, `BringWindowToTop`, then
-//!    `SetForegroundWindow`), which succeeds in cases the plain call does not;
+//! 4. give a restore one more poll interval to settle, then retry once on the worker. Never join the input queue
+//!    of the window in front: if it stops pumping messages, changing focus can block indefinitely;
 //! 5. still not in front: flash its taskbar button (the program refuses to come forward; the user is told, nothing is forced).
 //!
 //! No synthetic key is ever sent (the "Alt tap" trick lights up menu bars of the program in front); the flash is the fallback.
@@ -41,8 +41,6 @@ pub trait ActivateOps {
     fn foreground_root(&mut self) -> isize;
     /// The root owner of a window.
     fn root_of(&mut self, hwnd: isize) -> isize;
-    /// The thread-input route (step 4).
-    fn raise_attached(&mut self, hwnd: isize);
     fn flash(&mut self, hwnd: isize);
 }
 
@@ -99,7 +97,11 @@ pub fn activate(ops: &mut dyn ActivateOps, hwnd: isize) -> Outcome {
     if in_front(ops, hwnd) {
         return Outcome::Done;
     }
-    ops.raise_attached(hwnd);
+    ops.sleep_ms(RESTORE_POLL_MS);
+    if !ops.exists(hwnd) {
+        return Outcome::Gone;
+    }
+    ops.set_foreground(hwnd);
     if in_front(ops, hwnd) {
         return Outcome::Done;
     }
@@ -156,22 +158,6 @@ impl ActivateOps for Win32Ops {
         if r.0.is_null() { hwnd } else { r.0 as isize }
     }
 
-    fn raise_attached(&mut self, hwnd: isize) {
-        use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
-        use windows::Win32::UI::WindowsAndMessaging::{BringWindowToTop, GetForegroundWindow, GetWindowThreadProcessId, SetForegroundWindow};
-        unsafe {
-            let front = GetForegroundWindow();
-            let theirs = GetWindowThreadProcessId(front, None);
-            let mine = GetCurrentThreadId();
-            let attached = theirs != 0 && theirs != mine && AttachThreadInput(mine, theirs, true).as_bool();
-            let _ = BringWindowToTop(h(hwnd));
-            let _ = SetForegroundWindow(h(hwnd));
-            if attached {
-                let _ = AttachThreadInput(mine, theirs, false);
-            }
-        }
-    }
-
     fn flash(&mut self, hwnd: isize) {
         use windows::Win32::UI::WindowsAndMessaging::{FLASHW_ALL, FLASHW_TIMERNOFG, FLASHWINFO, FlashWindowEx};
         let info = FLASHWINFO { cbSize: size_of::<FLASHWINFO>() as u32, hwnd: h(hwnd), dwFlags: FLASHW_ALL | FLASHW_TIMERNOFG, uCount: 3, dwTimeout: 0 };
@@ -198,8 +184,9 @@ mod tests {
         asked_cloak: usize,
         /// Whether the plain `SetForegroundWindow` puts the window in front.
         plain_works: bool,
-        /// Whether the attached route does.
-        attached_works: bool,
+        /// Simulate a delayed restore or a window closing between attempts.
+        retry_works: bool,
+        closes_on_sleep: bool,
         /// Windows refuses the restore (a window of a program that runs as administrator).
         restore_refused: bool,
         front: isize,
@@ -235,13 +222,18 @@ mod tests {
         }
         fn sleep_ms(&mut self, ms: u64) {
             self.calls.push(format!("sleep {ms}"));
+            if self.closes_on_sleep {
+                self.exists = false;
+            }
         }
         fn set_foreground(&mut self, hwnd: isize) -> bool {
             self.calls.push(format!("set_foreground {hwnd}"));
-            if self.plain_works {
+            let works = self.plain_works;
+            self.plain_works |= self.retry_works;
+            if works {
                 self.front = hwnd;
             }
-            self.plain_works
+            works
         }
         fn foreground_root(&mut self) -> isize {
             self.calls.push("foreground".into());
@@ -250,12 +242,6 @@ mod tests {
         fn root_of(&mut self, hwnd: isize) -> isize {
             self.calls.push(format!("root_of {hwnd}"));
             if self.root != 0 { self.root } else { hwnd }
-        }
-        fn raise_attached(&mut self, hwnd: isize) {
-            self.calls.push(format!("raise_attached {hwnd}"));
-            if self.attached_works {
-                self.front = hwnd;
-            }
         }
         fn flash(&mut self, hwnd: isize) {
             self.calls.push(format!("flash {hwnd}"));
@@ -328,8 +314,8 @@ mod tests {
     }
 
     #[test]
-    fn a_refusal_is_tried_once_more_through_the_thread_input_route() {
-        let mut f = Fake { exists: true, plain_works: false, attached_works: true, front: 99, ..Default::default() };
+    fn a_refusal_is_retried_once_without_sharing_input() {
+        let mut f = Fake { exists: true, retry_works: true, front: 99, ..Default::default() };
         assert_eq!(activate(&mut f, 7), Outcome::Done);
         assert_eq!(
             calls(&f),
@@ -339,7 +325,9 @@ mod tests {
                 "set_foreground 7",
                 "root_of 7",
                 "foreground",
-                "raise_attached 7",
+                "sleep 10",
+                "exists 7",
+                "set_foreground 7",
                 "root_of 7",
                 "foreground",
                 "cloaked? false"
@@ -348,27 +336,36 @@ mod tests {
     }
 
     #[test]
+    fn a_window_closed_during_the_retry_delay_is_left_alone() {
+        let mut f = Fake { exists: true, closes_on_sleep: true, front: 99, ..Default::default() };
+        assert_eq!(activate(&mut f, 7), Outcome::Gone);
+        assert_eq!(calls(&f), vec!["exists 7", "minimized? false", "set_foreground 7", "root_of 7", "foreground", "sleep 10", "exists 7"]);
+    }
+
+    #[test]
     fn a_window_that_is_in_front_but_stays_cloaked_is_not_done_it_is_flashed() {
         // the foreground window is reported as the one chosen, but DWM never shows it (a leftover frame of a closed Store app)
         let mut f = Fake { exists: true, plain_works: true, cloaked_answers: usize::MAX, front: 99, ..Default::default() };
         assert_eq!(activate(&mut f, 7), Outcome::Flashed);
         assert_eq!(f.calls.last().map(String::as_str), Some("flash 7"));
-        // it was waited for, but not for ever: UNCLOAK_WAIT_MS per look, two looks (the plain call and the attached route)
+        // Two bounded looks for uncloaking, with one poll interval between attempts.
         let sleeps = f.calls.iter().filter(|c| c.starts_with("sleep")).count() as u64;
-        assert_eq!(sleeps, 2 * UNCLOAK_WAIT_MS / RESTORE_POLL_MS);
+        assert_eq!(sleeps, 2 * UNCLOAK_WAIT_MS / RESTORE_POLL_MS + 1);
     }
 
     #[test]
     fn a_restored_suspended_app_that_uncloaks_a_moment_later_is_done() {
         let mut f = Fake { exists: true, minimized_answers: 1, plain_works: true, cloaked_answers: 3, front: 99, ..Default::default() };
         assert_eq!(activate(&mut f, 7), Outcome::Done);
-        assert!(!f.calls.iter().any(|c| c.starts_with("flash") || c.starts_with("raise_attached")));
+        assert!(!f.calls.iter().any(|c| c.starts_with("flash")));
+        assert_eq!(f.calls.iter().filter(|c| c.starts_with("set_foreground")).count(), 1);
     }
 
     #[test]
     fn a_window_that_still_refuses_is_flashed_and_nothing_is_forced() {
-        let mut f = Fake { exists: true, plain_works: false, attached_works: false, front: 99, ..Default::default() };
+        let mut f = Fake { exists: true, front: 99, ..Default::default() };
         assert_eq!(activate(&mut f, 7), Outcome::Flashed);
+        assert_eq!(f.calls.iter().filter(|c| c.starts_with("set_foreground")).count(), 2);
         assert_eq!(f.calls.last().map(String::as_str), Some("flash 7"));
         // (that no key is ever sent is checked on the code itself: `nothing_in_the_switcher_sends_a_key...` in mod.rs)
     }
@@ -376,14 +373,14 @@ mod tests {
     #[test]
     fn the_root_owner_in_front_counts_as_the_window_in_front() {
         // the window is a dialog; its owner is what GetForegroundWindow reports after the call
-        let mut f = Fake { exists: true, plain_works: false, attached_works: false, front: 50, root: 50, ..Default::default() };
+        let mut f = Fake { exists: true, front: 50, root: 50, ..Default::default() };
         assert_eq!(activate(&mut f, 7), Outcome::Done);
-        assert!(!f.calls.iter().any(|c| c.starts_with("raise_attached")));
+        assert_eq!(f.calls.iter().filter(|c| c.starts_with("set_foreground")).count(), 1);
     }
 
     #[test]
     fn nothing_in_front_is_not_success() {
-        let mut f = Fake { exists: true, plain_works: false, attached_works: false, front: 0, ..Default::default() };
+        let mut f = Fake { exists: true, front: 0, ..Default::default() };
         assert_eq!(activate(&mut f, 7), Outcome::Flashed);
     }
 
