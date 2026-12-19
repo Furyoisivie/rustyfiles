@@ -6,7 +6,7 @@
 
 # Ce que je fais dans ce fork
 
-**Mon apport : trois modifications sous Windows, deux pour le Dock et une pour les Paramètres.** Tout le reste du programme vient du projet d'origine.
+**Mon apport sous Windows : trois corrections, deux pour le Dock et une pour les Paramètres, et un aperçu 3D des fichiers STL et OBJ.** Tout le reste du programme vient du projet d'origine.
 
 rustyfiles est un explorateur de fichiers écrit en Rust. Sous Windows, il peut aussi remplacer le bureau et la barre des tâches.
 C'est comme ça que je l'utilise, et j'y ai rencontré des blocages : sur un PC portable, le Dock et Win+Tab ne répondent plus pendant
@@ -19,6 +19,7 @@ une à deux minutes. Je cherche d'où ça vient, je corrige ce que je trouve en 
 | Passage d'une fenêtre au premier plan | Le Dock attendait le programme aussi longtemps qu'il ne répondait pas | Il n'attend plus qu'environ 0,4 s |
 | Appli lente restaurée depuis le Dock (effet de bord de la modification précédente) | Elle restait coincée dans son menu, 7 essais sur 8 | 0 essai sur 8 |
 | Réglage « gestionnaire de fichiers par défaut » | Il semblait activé même si une autre copie de rustyfiles ouvrait les dossiers | L'autre copie est affichée, avec un bouton pour prendre sa place |
+| Aperçu d'un fichier STL ou OBJ avec Espace | Le texte ou les octets du fichier | La pièce en 3D, à tourner, zoomer et déplacer, avec ses dimensions |
 
 Les modifications sont dans la branche `correctifs`, un commit par sujet. Elles partent de la version 1.3.1
 ([`3334262b`](https://github.com/gelenmedya/rustyfiles/commit/3334262b)).
@@ -26,8 +27,9 @@ Les modifications sont dans la branche `correctifs`, un commit par sujet. Elles 
 ## Où j'en suis
 
 - **Rien ne prouve encore que le blocage du portable est réglé.** Le test sur cette machine reste à faire.
-- J'utilise ces corrections sur mon PC fixe sous Windows 11, avec une version un peu plus ancienne (1.3.1-beta.1). Le blocage ne s'y est
-  jamais produit, et les essais du tableau viennent de là.
+- J'utilise les trois corrections sur mon PC fixe sous Windows 11, avec une version un peu plus ancienne (1.3.1-beta.1). Le blocage ne
+  s'y est jamais produit, et leurs essais dans le tableau viennent de là.
+- L'aperçu 3D a été essayé dans une copie à part sous Windows 11, pas encore au quotidien. Il ne lit pas les fichiers STEP.
 - Si les corrections tiennent, je les proposerai au projet d'origine.
 
 Une partie du code a été écrite avec l'aide d'IA (ChatGPT, puis Claude).
@@ -36,12 +38,14 @@ Une partie du code a été écrite avec l'aide d'IA (ChatGPT, puis Claude).
 
 - rustyfiles est sous licence MIT, © 2026 Özer Güzel. Le fichier [LICENSE](LICENSE) est conservé tel quel.
 - Mes modifications sont publiées sous la même licence.
+- L'aperçu 3D part du brouillon de [throb](https://github.com/throb), la
+  [pull request 3131](https://github.com/gelenmedya/rustyfiles/pull/3131) du projet d'origine, en grande partie réécrit depuis.
 - Les composants tiers gardent leur propre licence, dont GPUI, de Zed (Apache-2.0).
 - Le nom, le logo et le site rustyfiles restent ceux du projet d'origine.
 
 **In English:** this is an unofficial fork of [rustyfiles](https://github.com/gelenmedya/rustyfiles) by Özer Güzel. I use it to look
-into freezes of the Dock when rustyfiles replaces the Windows shell, and to publish the fixes I find on the way. It is not endorsed by
-the author, and there is nothing to download here.
+into freezes of the Dock when rustyfiles replaces the Windows shell, and to publish the fixes I find on the way, along with a 3D
+preview of STL and OBJ files. It is not endorsed by the author, and there is nothing to download here.
 
 ---
 
