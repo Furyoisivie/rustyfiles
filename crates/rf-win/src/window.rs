@@ -326,6 +326,12 @@ pub fn bring_to_front_quietly(hwnd: isize) {
     bring_to_front_inner(hwnd, false);
 }
 
+/// Whether Windows gave `hwnd` the foreground. Granted with nobody in front (0) is a yes too: the program has not answered yet. Taken
+/// for a refusal, it got the Alt tap meant for the window in front, which left it in its menu, deaf to the keyboard and to minimise.
+fn foreground_taken(granted: bool, front: isize, hwnd: isize) -> bool {
+    granted && (front == hwnd || front == 0)
+}
+
 fn bring_to_front_inner(hwnd: isize, alt_tap: bool) {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::System::Threading::GetCurrentThreadId;
@@ -344,7 +350,8 @@ fn bring_to_front_inner(hwnd: isize, alt_tap: bool) {
             // show for a visible window either: it could take focus back after the next click.
             let _ = ShowWindowAsync(h, SW_SHOW);
         }
-        if SetForegroundWindow(h).as_bool() && GetForegroundWindow() == h {
+        let granted = SetForegroundWindow(h).as_bool();
+        if foreground_taken(granted, GetForegroundWindow().0 as isize, hwnd) {
             return;
         }
         if local {
@@ -407,6 +414,15 @@ mod focus_tests {
         super::bring_to_front_quietly(window.recv().unwrap());
         let _ = finished.send(());
         assert!(owner.join().unwrap(), "the focus request waited for the other thread");
+    }
+
+    #[test]
+    fn a_window_that_answers_late_is_not_taken_for_a_refusal() {
+        assert!(super::foreground_taken(true, 7, 7));
+        assert!(super::foreground_taken(true, 0, 7), "granted, the program has not answered yet");
+        assert!(!super::foreground_taken(true, 9, 7), "another window kept the foreground");
+        assert!(!super::foreground_taken(false, 0, 7));
+        assert!(!super::foreground_taken(false, 9, 7));
     }
 
     #[test]
